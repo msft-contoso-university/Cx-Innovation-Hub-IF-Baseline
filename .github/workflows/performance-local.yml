@@ -1,0 +1,363 @@
+name: Local Performance Testing
+
+on:
+  workflow_call:
+    inputs:
+      combined_users:
+        type: string
+        default: '50'
+      combined_duration:
+        type: string
+        default: '3m'
+      combined_ramp_rate:
+        type: string
+        default: '10'
+      scenario_users:
+        type: string
+        default: '50'
+      scenario_duration:
+        type: string
+        default: '3m'
+      scenario_ramp_rate:
+        type: string
+        default: '10'
+    outputs:
+      matrix:
+        description: Discovered local performance scenarios
+        value: ${{ jobs.discover-scenarios.outputs.matrix }}
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # discover-scenarios: Auto-detect test_*.py files for matrix jobs
+  # ---------------------------------------------------------------------------
+  discover-scenarios:
+    name: Discover Scenarios
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.scan.outputs.matrix }}
+      count: ${{ steps.scan.outputs.count }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Scan for scenario files
+        id: scan
+        run: |
+          SCENARIOS_DIR="concept/tests/performance/scenarios"
+          MATRIX_JSON="["
+          FIRST=true
+          COUNT=0
+
+          for FILE in "${SCENARIOS_DIR}"/test_*.py; do
+            [ -f "$FILE" ] || continue
+            COUNT=$((COUNT + 1))
+
+            # Derive name and description from filename
+            BASENAME=$(basename "$FILE" .py)                        # test_browse_projects
+            SCENARIO_NAME="${BASENAME#test_}"                       # browse_projects
+            DISPLAY_NAME=$(echo "$SCENARIO_NAME" | sed 's/_/ /g; s/\b\(.\)/\u\1/g')  # Browse Projects
+
+            if [ "$FIRST" = true ]; then
+              FIRST=false
+            else
+              MATRIX_JSON+=","
+            fi
+            MATRIX_JSON+="{\"name\":\"${SCENARIO_NAME}\",\"file\":\"${FILE}\",\"description\":\"${DISPLAY_NAME}\"}"
+          done
+          MATRIX_JSON+="]"
+
+          echo "Discovered ${COUNT} scenario(s):"
+          echo "$MATRIX_JSON" | jq .
+
+          echo "matrix=${MATRIX_JSON}" >> "$GITHUB_OUTPUT"
+          echo "count=${COUNT}" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # local-verification: Run ALL scenarios combined via locustfile.py
+  # ---------------------------------------------------------------------------
+  local-verification:
+    name: Local Performance Verification
+    needs: discover-scenarios
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: concept/tests/performance/requirements.txt
+
+      - name: Install Locust and dependencies
+        run: |
+          pip install -r concept/tests/performance/requirements.txt
+
+      - name: Start Docker Compose services
+        run: |
+          cd concept
+          docker compose up -d --wait
+          echo "Docker Compose services started"
+
+      - name: Wait for API health
+        run: |
+          echo "Waiting for API to be healthy..."
+          MAX_WAIT=30
+          INTERVAL=2
+          ELAPSED=0
+          until curl -sf http://localhost:3000/api/health > /dev/null 2>&1; do
+            if [ "$ELAPSED" -ge "$MAX_WAIT" ]; then
+              echo "::error::API health check timed out after ${MAX_WAIT}s"
+              docker compose -f concept/docker-compose.yml logs
+              exit 1
+            fi
+            echo "  Waiting... (${ELAPSED}s / ${MAX_WAIT}s)"
+            sleep "$INTERVAL"
+            ELAPSED=$((ELAPSED + INTERVAL))
+          done
+          echo "API is healthy (responded in ${ELAPSED}s)"
+
+      - name: Create results directory
+        run: mkdir -p concept/tests/performance/results
+
+      - name: Run Locust — all scenarios combined
+        env:
+          LOCUST_USERS: ${{ inputs.combined_users || '50' }}
+          LOCUST_DURATION: ${{ inputs.combined_duration || '2m' }}
+          LOCUST_RAMP_RATE: ${{ inputs.combined_ramp_rate || '10' }}
+        run: |
+          cd concept/tests/performance
+          echo "Running with ${LOCUST_USERS} users, ramp ${LOCUST_RAMP_RATE}/s, duration ${LOCUST_DURATION}"
+          locust -f locustfile.py \
+            --host=http://localhost:3000 \
+            --headless \
+            -u "${LOCUST_USERS}" \
+            -r "${LOCUST_RAMP_RATE}" \
+            -t "${LOCUST_DURATION}" \
+            --csv=results/taskify \
+            --html=results/report.html
+
+      - name: Upload performance results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-results-local-combined
+          path: concept/tests/performance/results/
+          retention-days: 30
+
+      - name: Check performance thresholds
+        if: success()
+        run: |
+          STATS_FILE="concept/tests/performance/results/taskify_stats.csv"
+          FAILED=0
+
+          if [ ! -f "$STATS_FILE" ]; then
+            echo "::error::Stats CSV not found at ${STATS_FILE}"
+            exit 1
+          fi
+
+          {
+            echo "## Performance Threshold Results — Combined"
+            echo ""
+            echo "| Method | Endpoint | p95 (ms) | Threshold (ms) | Status |"
+            echo "|--------|----------|----------|----------------|--------|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          while IFS=',' read -r TYPE NAME _ _ _ _ _ _ _ _ _ _ _ _ _ _ P95 _; do
+            if echo "$NAME" | grep -qi "aggregated"; then continue; fi
+
+            TYPE=$(echo "$TYPE" | tr -d '"')
+            NAME=$(echo "$NAME" | tr -d '"')
+            P95_VAL=$(echo "$P95" | tr -d '"' | tr -d ' ')
+
+            if [ -z "$TYPE" ] || [ -z "$P95_VAL" ]; then continue; fi
+
+            case "$TYPE" in
+              GET)       THRESHOLD=500  ;;
+              POST|PATCH) THRESHOLD=1000 ;;
+              *)         THRESHOLD=1000 ;;
+            esac
+
+            if [ "$(echo "$P95_VAL > $THRESHOLD" | bc -l 2>/dev/null || echo 0)" = "1" ]; then
+              STATUS="❌ FAIL"
+              echo "::warning::${TYPE} ${NAME} p95=${P95_VAL}ms exceeds threshold ${THRESHOLD}ms"
+              FAILED=1
+            else
+              STATUS="✅ PASS"
+            fi
+
+            echo "| ${TYPE} | ${NAME} | ${P95_VAL} | ${THRESHOLD} | ${STATUS} |" >> "$GITHUB_STEP_SUMMARY"
+          done < <(tail -n +2 "$STATS_FILE")
+
+          {
+            echo ""
+            echo "### Error Rate"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          AGG_LINE=$(tail -n +2 "$STATS_FILE" | grep -i "aggregated" || true)
+          if [ -n "$AGG_LINE" ]; then
+            TOTAL_REQS=$(echo "$AGG_LINE" | awk -F',' '{print $3}' | tr -d '"')
+            TOTAL_FAILS=$(echo "$AGG_LINE" | awk -F',' '{print $4}' | tr -d '"')
+
+            if [ "$TOTAL_REQS" -gt 0 ] 2>/dev/null; then
+              ERROR_RATE=$(echo "scale=2; $TOTAL_FAILS * 100 / $TOTAL_REQS" | bc -l)
+              if [ "$(echo "$ERROR_RATE > 1" | bc -l)" = "1" ]; then
+                echo "| Error Rate | ${ERROR_RATE}% | < 1% | ❌ FAIL |" >> "$GITHUB_STEP_SUMMARY"
+                echo "::error::Error rate ${ERROR_RATE}% exceeds 1% threshold"
+                FAILED=1
+              else
+                echo "| Error Rate | ${ERROR_RATE}% | < 1% | ✅ PASS |" >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+          fi
+
+          {
+            echo ""
+            echo "### Summary"
+            echo "- **Users**: ${{ inputs.combined_users || '50' }} (ramp rate: ${{ inputs.combined_ramp_rate || '10' }}/s)"
+            echo "- **Duration**: ${{ inputs.combined_duration || '2m' }}"
+            echo "- **Total Requests**: ${TOTAL_REQS:-N/A}"
+            echo "- **Failed Requests**: ${TOTAL_FAILS:-N/A}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$FAILED" = "1" ]; then
+            echo "::error::Performance thresholds exceeded — see summary for details"
+            exit 1
+          fi
+
+      - name: Tear down Docker Compose
+        if: always()
+        run: |
+          cd concept
+          docker compose down -v
+          echo "Docker Compose services stopped and volumes removed"
+
+  # ---------------------------------------------------------------------------
+  # local-scenario-tests: Run each scenario individually (matrix, parallel)
+  # ---------------------------------------------------------------------------
+  local-scenario-tests:
+    name: "Local — ${{ matrix.scenario.description }}"
+    needs: [discover-scenarios, local-verification]
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJson(needs.discover-scenarios.outputs.matrix) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: concept/tests/performance/requirements.txt
+
+      - name: Install Locust and dependencies
+        run: pip install -r concept/tests/performance/requirements.txt
+
+      - name: Start Docker Compose services
+        run: |
+          cd concept
+          docker compose up -d --wait
+
+      - name: Wait for API health
+        run: |
+          MAX_WAIT=30; INTERVAL=2; ELAPSED=0
+          until curl -sf http://localhost:3000/api/health > /dev/null 2>&1; do
+            [ "$ELAPSED" -ge "$MAX_WAIT" ] && echo "::error::API timeout" && exit 1
+            sleep "$INTERVAL"; ELAPSED=$((ELAPSED + INTERVAL))
+          done
+
+      - name: Run Locust — ${{ matrix.scenario.description }}
+        env:
+          LOCUST_USERS: ${{ inputs.scenario_users || '20' }}
+          LOCUST_DURATION: ${{ inputs.scenario_duration || '1m' }}
+          LOCUST_RAMP_RATE: ${{ inputs.scenario_ramp_rate || '5' }}
+        run: |
+          cd concept/tests/performance
+          mkdir -p results
+
+          # Strip the leading path since we already cd'd into the perf directory
+          SCENARIO_FILE=$(echo "${{ matrix.scenario.file }}" | sed 's|^concept/tests/performance/||')
+
+          echo "Running ${{ matrix.scenario.description }} with ${LOCUST_USERS} users, ramp ${LOCUST_RAMP_RATE}/s, duration ${LOCUST_DURATION}"
+
+          # Run individual scenario using the module path so relative imports work
+          python -m locust \
+            -f "${SCENARIO_FILE}" \
+            --host=http://localhost:3000 \
+            --headless \
+            -u "${LOCUST_USERS}" \
+            -r "${LOCUST_RAMP_RATE}" \
+            -t "${LOCUST_DURATION}" \
+            --csv=results/${{ matrix.scenario.name }} \
+            --html=results/${{ matrix.scenario.name }}_report.html
+
+      - name: Upload results — ${{ matrix.scenario.description }}
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-results-local-${{ matrix.scenario.name }}
+          path: concept/tests/performance/results/
+          retention-days: 30
+
+      - name: Check thresholds — ${{ matrix.scenario.description }}
+        if: success()
+        run: |
+          STATS_FILE="concept/tests/performance/results/${{ matrix.scenario.name }}_stats.csv"
+          FAILED=0
+
+          if [ ! -f "$STATS_FILE" ]; then
+            echo "::error::Stats CSV not found: $STATS_FILE"
+            exit 1
+          fi
+
+          {
+            echo "## ${{ matrix.scenario.description }} — Threshold Results"
+            echo ""
+            echo "| Method | Endpoint | p95 (ms) | Threshold (ms) | Status |"
+            echo "|--------|----------|----------|----------------|--------|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          while IFS=',' read -r TYPE NAME _ _ _ _ _ _ _ _ _ _ _ _ _ _ P95 _; do
+            if echo "$NAME" | grep -qi "aggregated"; then continue; fi
+
+            TYPE=$(echo "$TYPE" | tr -d '"')
+            NAME=$(echo "$NAME" | tr -d '"')
+            P95_VAL=$(echo "$P95" | tr -d '"' | tr -d ' ')
+
+            if [ -z "$TYPE" ] || [ -z "$P95_VAL" ]; then continue; fi
+
+            case "$TYPE" in
+              GET)        THRESHOLD=500  ;;
+              POST|PATCH) THRESHOLD=1000 ;;
+              *)          THRESHOLD=1000 ;;
+            esac
+
+            if [ "$(echo "$P95_VAL > $THRESHOLD" | bc -l 2>/dev/null || echo 0)" = "1" ]; then
+              echo "| ${TYPE} | ${NAME} | ${P95_VAL} | ${THRESHOLD} | ❌ FAIL |" >> "$GITHUB_STEP_SUMMARY"
+              FAILED=1
+            else
+              echo "| ${TYPE} | ${NAME} | ${P95_VAL} | ${THRESHOLD} | ✅ PASS |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done < <(tail -n +2 "$STATS_FILE")
+
+          if [ "$FAILED" = "1" ]; then
+            echo "::error::${{ matrix.scenario.description }} thresholds exceeded"
+            exit 1
+          fi
+
+      - name: Tear down Docker Compose
+        if: always()
+        run: cd concept && docker compose down -v

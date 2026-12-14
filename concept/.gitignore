@@ -1,6 +1,8 @@
 AZURE_CONFIG.json
 
 node_modules/
+apps/web/dist/
+apps/web/*.tsbuildinfo
 [Bb]in/
 [Oo]bj/
 .DS_Store

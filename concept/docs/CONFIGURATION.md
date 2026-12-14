@@ -771,7 +771,7 @@ const headers = {
 
 ```nginx
 server {
-    listen 80;
+    listen 8080;
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
@@ -803,10 +803,11 @@ ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
 # Stage 2: Serve with Nginx
-FROM nginx:alpine
+FROM nginxinc/nginx-unprivileged:alpine
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
+USER 101
+EXPOSE 8080
 ```
 
 **Important**: `VITE_API_URL` is passed as a Docker build argument (`--build-arg VITE_API_URL=...`) and is baked into the static JavaScript bundle at build time. It cannot be changed at runtime without rebuilding the image.

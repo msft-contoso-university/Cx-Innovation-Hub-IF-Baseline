@@ -21,7 +21,9 @@ WORKDIR /app
 # These are copied (not mounted) so npm install runs inside the container.
 # Source code and config files are bind-mounted in docker-compose.yml.
 COPY package*.json ./
-RUN npm install
+RUN npm install && chown -R node:node /app
+
+USER node
 
 # Source code and config files are bind-mounted from docker-compose.yml.
 # No COPY of source code here -- changes on host are reflected immediately.

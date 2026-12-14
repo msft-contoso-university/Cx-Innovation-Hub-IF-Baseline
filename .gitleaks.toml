@@ -1,0 +1,14 @@
+title = "Taskify secret scanning"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Public Microsoft Key Vault Secrets User RBAC role ID, not a credential; review in PR #250 by repository maintainers, revisit by 2027-01-31. https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/security#key-vault-secrets-user"
+  condition = "AND"
+  paths = ['''(^|/)concept/infrastructure/bicep/modules/key-vault\.bicep$''']
+  regexTarget = "secret"
+  regexes = ['''^4633458b-17de-408a-b874-0445c86b69e6$''']
