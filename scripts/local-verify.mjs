@@ -143,7 +143,7 @@ async function integration() {
     return;
   }
   run('Playwright integration tests', npm, ['--prefix', 'concept/tests/e2e', 'run', 'test:e2e'], {
-    env: { ...process.env, PLAYWRIGHT_SKIP_WEBSERVER: '1' },
+    env: { ...process.env, PLAYWRIGHT_SKIP_WEBSERVER: '1', PLAYWRIGHT_HTML_OPEN: 'never' },
   });
   const output = join(root, `concept/tests/performance/results/local-verify-${process.pid}`);
   mkdirSync(dirname(output), { recursive: true });
