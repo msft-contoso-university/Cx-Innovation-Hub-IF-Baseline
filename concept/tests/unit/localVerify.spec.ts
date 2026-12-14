@@ -56,6 +56,7 @@ describe('local verification hooks', () => {
     mkdirSync(join(dir, '.github/hooks/scripts'), { recursive: true });
     mkdirSync(join(dir, 'concept/apps/api/src'), { recursive: true });
     copyFileSync(join(root, 'scripts/local-verify.mjs'), join(dir, 'scripts/local-verify.mjs'));
+    copyFileSync(join(root, 'scripts/check-arm-report.mjs'), join(dir, 'scripts/check-arm-report.mjs'));
     copyFileSync(join(root, '.github/hooks/scripts/local-verify-hook.mjs'), join(dir, '.github/hooks/scripts/local-verify-hook.mjs'));
     execFileSync('git', ['init', '-q', dir]);
     writeFileSync(join(dir, 'concept/apps/api/src/broken.js'), 'const = ;\n');
@@ -64,6 +65,22 @@ describe('local verification hooks', () => {
     });
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('JavaScript syntax');
+  });
+});
+
+describe('ARM scan evidence', () => {
+  it.each([
+    ['missing report', undefined, false],
+    ['empty result', { Results: [] }, false],
+    ['unrelated result', { Results: [{ Type: 'dockerfile', Misconfigurations: [{}] }] }, false],
+    ['evaluated ARM check', { Results: [{ Type: 'azure-arm', Misconfigurations: [{ Status: 'PASS' }] }] }, true],
+    ['medium finding', { Results: [{ Type: 'azure-arm', Misconfigurations: [{ Status: 'FAIL', Severity: 'MEDIUM' }] }] }, true],
+    ['critical finding', { Results: [{ Type: 'azure-arm', Misconfigurations: [{ Status: 'FAIL', Severity: 'CRITICAL' }] }] }, false],
+  ])('handles %s', (_name, report, passes) => {
+    const file = join(tempDir(), 'report.json');
+    if (report) writeFileSync(file, JSON.stringify(report));
+    const result = spawnSync(process.execPath, [join(root, 'scripts/check-arm-report.mjs'), file], { encoding: 'utf8' });
+    expect(result.status === 0).toBe(passes);
   });
 });
 

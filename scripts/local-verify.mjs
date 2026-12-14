@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -29,10 +29,10 @@ function run(label, command, args, options = {}) {
   return true;
 }
 
-function jsFiles(dir) {
+function filesWithExtension(dir, extension) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    return entry.isDirectory() ? jsFiles(path) : entry.isFile() && path.endsWith('.js') ? [path] : [];
+    return entry.isDirectory() ? filesWithExtension(path, extension) : entry.isFile() && path.endsWith(extension) ? [path] : [];
   });
 }
 
@@ -47,10 +47,10 @@ function fast() {
       failures.push('PR whitespace');
     }
   }
-  for (const file of jsFiles('concept/apps/api/src')) {
+  for (const file of filesWithExtension('concept/apps/api/src', '.js')) {
     run(`JavaScript syntax ${file}`, process.execPath, ['--check', file]);
   }
-  for (const file of ['scripts/local-verify.mjs', '.github/hooks/scripts/local-verify-hook.mjs']) {
+  for (const file of ['scripts/local-verify.mjs', 'scripts/check-arm-report.mjs', '.github/hooks/scripts/local-verify-hook.mjs']) {
     run(`JavaScript syntax ${file}`, process.execPath, ['--check', file]);
   }
   const gitArgs = [
@@ -90,23 +90,35 @@ function staticChecks() {
   delete semgrepEnv.SEMGREP_APP_TOKEN;
   run('Semgrep SAST', 'semgrep', ['scan', '--config', 'p/security-audit', '--metrics=off', '--error', '.'], { env: semgrepEnv });
   run('Gitleaks working-tree secrets', 'gitleaks', ['dir', '--redact', '--no-banner', '--exit-code', '1', '.']);
-  run('Trivy Dockerfile and supported IaC configuration', 'trivy', ['config', '--severity', 'HIGH,CRITICAL', '--exit-code', '1', '.']);
+  run('Trivy Dockerfile and supported IaC configuration', 'trivy', ['config', '--disable-telemetry', '--severity', 'HIGH,CRITICAL', '--exit-code', '1', '.']);
   const az = process.platform === 'win32' ? 'az.cmd' : 'az';
-  const compiled = spawnSync(az, ['bicep', 'build', '--file', 'concept/infrastructure/bicep/main.bicep', '--stdout'], {
-    cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
-    shell: process.platform === 'win32',
-  });
-  if (compiled.error || compiled.status !== 0 || !compiled.stdout.trim()) {
-    console.error(`FAIL: Bicep compilation: ${compiled.error?.message ?? compiled.stderr ?? 'no output'}`);
-    failures.push('Bicep compilation and IaC scan');
-  } else {
-    const dir = mkdtempSync(join(tmpdir(), 'taskify-bicep-'));
-    try {
-      writeFileSync(join(dir, 'main.json'), compiled.stdout);
-      run('Trivy compiled Bicep ARM template', 'trivy', ['config', '--severity', 'HIGH,CRITICAL', '--exit-code', '1', dir]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+  const bicepRoot = 'concept/infrastructure/bicep';
+  const dir = mkdtempSync(join(tmpdir(), 'taskify-bicep-'));
+  try {
+    const templates = join(dir, 'templates');
+    mkdirSync(templates);
+    for (const file of filesWithExtension(bicepRoot, '.bicep')) {
+      const compiled = spawnSync(az, ['bicep', 'build', '--file', file, '--stdout'], {
+        cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+        shell: process.platform === 'win32',
+      });
+      if (compiled.error || compiled.status !== 0 || !compiled.stdout.trim()) {
+        console.error(`FAIL: Bicep compilation ${file}: ${compiled.error?.message ?? compiled.stderr ?? 'no output'}`);
+        failures.push(`Bicep compilation ${file}`);
+        continue;
+      }
+      const target = join(templates, `${relative(bicepRoot, file)}.json`);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, compiled.stdout);
     }
+    const report = join(dir, 'report.json');
+    run('Trivy compiled Bicep ARM templates', 'trivy', [
+      'config', '--disable-telemetry', '--include-non-failures', '--format', 'json',
+      '--output', report, templates,
+    ]);
+    run('Verify ARM scanner produced checks', process.execPath, ['scripts/check-arm-report.mjs', report]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
   for (const dir of ['concept/apps/api', 'concept/apps/web', 'concept/tests/unit', 'concept/tests/e2e']) {
     run(`npm audit ${dir}`, npm, ['--prefix', dir, 'audit', '--audit-level=high']);
@@ -144,7 +156,7 @@ function images() {
   for (const app of ['api', 'web']) {
     const tag = `local-verify-taskify-${app}:scan-${process.pid}`;
     if (run(`Build ${app} image`, 'docker', ['build', '-t', tag, '-f', `concept/apps/${app}/Dockerfile`, `concept/apps/${app}`])) {
-      run(`Scan ${app} image`, 'trivy', ['image', '--severity', 'HIGH,CRITICAL', '--exit-code', '1', tag]);
+      run(`Scan ${app} image`, 'trivy', ['image', '--disable-telemetry', '--severity', 'HIGH,CRITICAL', '--exit-code', '1', tag]);
     }
   }
 }
