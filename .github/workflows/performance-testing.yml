@@ -233,11 +233,13 @@ jobs:
           LT_NAME="lt-${UID_VAL}-taskify-${ENV}"
           AI_NAME="appi-${UID_VAL}-taskify-${ENV}"
 
-          echo "uid=${UID_VAL}"              >> "$GITHUB_OUTPUT"
-          echo "environment=${ENV}"          >> "$GITHUB_OUTPUT"
-          echo "resource_group=${RG}"        >> "$GITHUB_OUTPUT"
-          echo "load_test_name=${LT_NAME}"   >> "$GITHUB_OUTPUT"
-          echo "app_insights_name=${AI_NAME}" >> "$GITHUB_OUTPUT"
+          {
+            echo "uid=${UID_VAL}"
+            echo "environment=${ENV}"
+            echo "resource_group=${RG}"
+            echo "load_test_name=${LT_NAME}"
+            echo "app_insights_name=${AI_NAME}"
+          } >> "$GITHUB_OUTPUT"
 
           TARGET_URL="${{ inputs.target_url }}"
           if [ -z "$TARGET_URL" ]; then
@@ -468,51 +470,58 @@ jobs:
             " \
             --output json 2>/dev/null || echo '{"tables":[{"rows":[]}]}')
 
-          echo "errors<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$ERRORS" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
-
-          echo "failed_reqs<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$FAILED_REQS" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+          {
+            echo "errors<<EOF"
+            echo "$ERRORS"
+            echo "EOF"
+            echo "failed_reqs<<EOF"
+            echo "$FAILED_REQS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Post cloud test summary
         if: always()
         run: |
-          echo "## ☁️ Azure Load Test — ${{ matrix.scenario.description }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Property | Value |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|----------|-------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Test ID | \`${{ steps.load_test.outputs.test_id }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Scenario | ${{ matrix.scenario.description }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| API URL | ${{ steps.vars.outputs.api_url }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Environment | ${{ steps.vars.outputs.environment }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Resource Group | ${{ steps.vars.outputs.resource_group }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Load Test Resource | ${{ steps.vars.outputs.load_test_name }} |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Framework | Locust |" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## ☁️ Azure Load Test — ${{ matrix.scenario.description }}"
+            echo ""
+            echo "| Property | Value |"
+            echo "|----------|-------|"
+            echo "| Test ID | \`${{ steps.load_test.outputs.test_id }}\` |"
+            echo "| Scenario | ${{ matrix.scenario.description }} |"
+            echo "| API URL | ${{ steps.vars.outputs.api_url }} |"
+            echo "| Environment | ${{ steps.vars.outputs.environment }} |"
+            echo "| Resource Group | ${{ steps.vars.outputs.resource_group }} |"
+            echo "| Load Test Resource | ${{ steps.vars.outputs.load_test_name }} |"
+            echo "| Framework | Locust |"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
 
           # --- Parse Locust CSV results (same format as local runs) ---
           STATS_FILE=$(find cloud-results -name "*_stats.csv" -type f 2>/dev/null | head -1)
 
           if [ -z "$STATS_FILE" ]; then
             echo "::warning::No Locust stats CSV found in cloud-results/"
-            echo "**⚠️ No Locust stats CSV found in downloaded results.**" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "Contents of cloud-results/:" >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            find cloud-results -type f 2>/dev/null | head -20 >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "**⚠️ No Locust stats CSV found in downloaded results.**"
+              echo ""
+              echo "Contents of cloud-results/:"
+              echo '```'
+              find cloud-results -type f 2>/dev/null | head -20
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Found stats CSV: ${STATS_FILE}"
             FAILED=0
 
-            echo "### Performance Threshold Results" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "| Method | Endpoint | p95 (ms) | Threshold (ms) | Status |" >> "$GITHUB_STEP_SUMMARY"
-            echo "|--------|----------|----------|----------------|--------|" >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "### Performance Threshold Results"
+              echo ""
+              echo "| Method | Endpoint | p95 (ms) | Threshold (ms) | Status |"
+              echo "|--------|----------|----------|----------------|--------|"
+            } >> "$GITHUB_STEP_SUMMARY"
 
-            while IFS=',' read -r TYPE NAME REQ_COUNT FAIL_COUNT MEDIAN AVG MIN MAX AVG_SIZE RPS FAIL_PER_SEC P50 P66 P75 P80 P90 P95 P98 P99 P999 P9999 P100; do
+            while IFS=',' read -r TYPE NAME _ _ _ _ _ _ _ _ _ _ _ _ _ _ P95 _; do
               if echo "$NAME" | grep -qi "aggregated"; then continue; fi
 
               TYPE=$(echo "$TYPE" | tr -d '"')
@@ -538,9 +547,11 @@ jobs:
               echo "| ${TYPE} | ${NAME} | ${P95_VAL} | ${THRESHOLD} | ${STATUS} |" >> "$GITHUB_STEP_SUMMARY"
             done < <(tail -n +2 "$STATS_FILE")
 
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "### Error Rate" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo ""
+              echo "### Error Rate"
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
 
             AGG_LINE=$(tail -n +2 "$STATS_FILE" | grep -i "aggregated" || true)
             if [ -n "$AGG_LINE" ]; then
@@ -559,13 +570,15 @@ jobs:
               fi
             fi
 
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "### Summary" >> "$GITHUB_STEP_SUMMARY"
-            echo "- **Users**: ${{ inputs.scenario_users || '50' }} (ramp rate: ${{ inputs.scenario_ramp_rate || '10' }}/s)" >> "$GITHUB_STEP_SUMMARY"
-            echo "- **Duration**: ${{ inputs.scenario_duration || '3m' }}" >> "$GITHUB_STEP_SUMMARY"
-            echo "- **Total Requests**: ${TOTAL_REQS:-N/A}" >> "$GITHUB_STEP_SUMMARY"
-            echo "- **Failed Requests**: ${TOTAL_FAILS:-N/A}" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo ""
+              echo "### Summary"
+              echo "- **Users**: ${{ inputs.scenario_users || '50' }} (ramp rate: ${{ inputs.scenario_ramp_rate || '10' }}/s)"
+              echo "- **Duration**: ${{ inputs.scenario_duration || '3m' }}"
+              echo "- **Total Requests**: ${TOTAL_REQS:-N/A}"
+              echo "- **Failed Requests**: ${TOTAL_FAILS:-N/A}"
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
 
             if [ "$FAILED" = "1" ]; then
               echo "::warning::Cloud performance thresholds exceeded for ${{ matrix.scenario.description }}"
@@ -573,8 +586,10 @@ jobs:
           fi
 
           # --- Application Insights Results ---
-          echo "### Application Insights" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Application Insights"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
 
           FAILED_REQS='${{ steps.ai_query.outputs.failed_reqs }}'
           ERRORS='${{ steps.ai_query.outputs.errors }}'
@@ -587,13 +602,15 @@ jobs:
             AI_P95_DURATION=$(echo "$FAILED_REQS" | jq -r '.tables[0].rows[0][3] // "N/A"')
             AI_ERROR_RATE=$(echo "$FAILED_REQS" | jq -r '.tables[0].rows[0][4] // "N/A"')
 
-            echo "| Metric | Value |" >> "$GITHUB_STEP_SUMMARY"
-            echo "|--------|-------|" >> "$GITHUB_STEP_SUMMARY"
-            echo "| Total Requests (AI) | ${AI_TOTAL} |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| Failed Requests (AI) | ${AI_FAILED} |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| Avg Duration (ms) | ${AI_AVG_DURATION} |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| P95 Duration (ms) | ${AI_P95_DURATION} |" >> "$GITHUB_STEP_SUMMARY"
-            echo "| Error Rate (AI) | ${AI_ERROR_RATE}% |" >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "| Metric | Value |"
+              echo "|--------|-------|"
+              echo "| Total Requests (AI) | ${AI_TOTAL} |"
+              echo "| Failed Requests (AI) | ${AI_FAILED} |"
+              echo "| Avg Duration (ms) | ${AI_AVG_DURATION} |"
+              echo "| P95 Duration (ms) | ${AI_P95_DURATION} |"
+              echo "| Error Rate (AI) | ${AI_ERROR_RATE}% |"
+            } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "*No request telemetry found in Application Insights for this time window.*" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -602,11 +619,13 @@ jobs:
 
           # Parse exception details from App Insights
           if [ -n "$ERRORS" ] && echo "$ERRORS" | jq -e '.tables[0].rows | length > 0' > /dev/null 2>&1; then
-            echo "#### Exceptions Detected" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "| Type | Message | Count |" >> "$GITHUB_STEP_SUMMARY"
-            echo "|------|---------|-------|" >> "$GITHUB_STEP_SUMMARY"
-            echo "$ERRORS" | jq -r '.tables[0].rows[] | "| \(.[0]) | \(.[1]) | \(.[2]) |"' >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "#### Exceptions Detected"
+              echo ""
+              echo "| Type | Message | Count |"
+              echo "|------|---------|-------|"
+              echo "$ERRORS" | jq -r '.tables[0].rows[] | "| \(.[0]) | \(.[1]) | \(.[2]) |"'
+            } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "*No exceptions detected in Application Insights during the test window.*" >> "$GITHUB_STEP_SUMMARY"
           fi

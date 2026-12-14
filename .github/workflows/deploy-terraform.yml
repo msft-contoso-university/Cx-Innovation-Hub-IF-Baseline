@@ -129,7 +129,6 @@ jobs:
         working-directory: concept/infrastructure/terraform
         run: |
           ENV="${{ inputs.environment || vars.DEPLOY_ENVIRONMENT_PERF || 'dev' }}"
-          UID_VAL="${{ inputs.uid || vars.DEPLOY_UID_PERF }}"
           terraform init \
             -backend-config="resource_group_name=${{ vars.TFSTATE_RESOURCE_GROUP_PERF }}" \
             -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT_PERF }}" \
@@ -216,13 +215,13 @@ jobs:
           DB_SERVER=$(terraform output -raw db_server_name)
           SWA_CMD=$(terraform output -raw swa_api_settings_command)
 
-          echo "api_url=${API_URL}"       >> "$GITHUB_OUTPUT"
-          echo "web_url=${WEB_URL}"       >> "$GITHUB_OUTPUT"
-          echo "kv_name=${KV_NAME}"       >> "$GITHUB_OUTPUT"
-          echo "db_server=${DB_SERVER}"   >> "$GITHUB_OUTPUT"
-
-          # Store the multi-line SWA command safely
           {
+            echo "api_url=${API_URL}"
+            echo "web_url=${WEB_URL}"
+            echo "kv_name=${KV_NAME}"
+            echo "db_server=${DB_SERVER}"
+
+            # Store the multi-line SWA command safely
             echo "swa_cmd<<EOF_SWA"
             echo "${SWA_CMD}"
             echo "EOF_SWA"

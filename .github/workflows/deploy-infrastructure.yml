@@ -111,10 +111,12 @@ jobs:
             echo "::error::UID is required. Provide 'uid' as a workflow_dispatch input or set the DEPLOY_UID_PERF repository/environment variable."
             exit 1
           fi
-          echo "environment=${ENV}"      >> "$GITHUB_OUTPUT"
-          echo "location=${LOCATION}"    >> "$GITHUB_OUTPUT"
-          echo "uid=${UID_VAL}"          >> "$GITHUB_OUTPUT"
-          echo "resource_group=${RG}"    >> "$GITHUB_OUTPUT"
+          {
+            echo "environment=${ENV}"
+            echo "location=${LOCATION}"
+            echo "uid=${UID_VAL}"
+            echo "resource_group=${RG}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Azure Login (OIDC)
         uses: azure/login@v2
@@ -172,11 +174,13 @@ jobs:
             echo "::error::UID is required. Provide 'uid' as a workflow_dispatch input or set the DEPLOY_UID_PERF repository/environment variable."
             exit 1
           fi
-          echo "environment=${ENV}"      >> "$GITHUB_OUTPUT"
-          echo "location=${LOCATION}"    >> "$GITHUB_OUTPUT"
-          echo "uid=${UID_VAL}"          >> "$GITHUB_OUTPUT"
-          echo "image_tag=${IMAGE_TAG}"  >> "$GITHUB_OUTPUT"
-          echo "resource_group=${RG}"    >> "$GITHUB_OUTPUT"
+          {
+            echo "environment=${ENV}"
+            echo "location=${LOCATION}"
+            echo "uid=${UID_VAL}"
+            echo "image_tag=${IMAGE_TAG}"
+            echo "resource_group=${RG}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Azure Login (OIDC)
         uses: azure/login@v2
@@ -217,12 +221,14 @@ jobs:
           DB_FQDN=$(echo "$OUTPUT" | jq -r '.dbServerFqdn.value')
           ACR_SERVER=$(echo "$OUTPUT" | jq -r '.containerRegistryLoginServer.value // "not-deployed"')
 
-          echo "api_url=${API_URL}"      >> "$GITHUB_OUTPUT"
-          echo "web_url=${WEB_URL}"      >> "$GITHUB_OUTPUT"
-          echo "kv_name=${KV_NAME}"      >> "$GITHUB_OUTPUT"
-          echo "db_server=${DB_SERVER}"  >> "$GITHUB_OUTPUT"
-          echo "db_fqdn=${DB_FQDN}"      >> "$GITHUB_OUTPUT"
-          echo "acr_login_server=${ACR_SERVER}" >> "$GITHUB_OUTPUT"
+          {
+            echo "api_url=${API_URL}"
+            echo "web_url=${WEB_URL}"
+            echo "kv_name=${KV_NAME}"
+            echo "db_server=${DB_SERVER}"
+            echo "db_fqdn=${DB_FQDN}"
+            echo "acr_login_server=${ACR_SERVER}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Store PostgreSQL credentials in Key Vault
         run: |
