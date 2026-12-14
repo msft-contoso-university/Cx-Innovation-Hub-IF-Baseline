@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "type": "command",
+        "command": "node .github/hooks/scripts/local-verify-hook.mjs post",
+        "timeoutSec": 120
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "command": "node .github/hooks/scripts/local-verify-hook.mjs stop",
+        "timeoutSec": 1800
+      }
+    ]
+  }
+}

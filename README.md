@@ -2,6 +2,8 @@
 
 This starter kit provides Claude Code agents, templates, and context for implementing Azure solutions through Microsoft's Innovation Factory program. Engagements are **limited to 10 days** and deliver **functional prototypes**, not production systems.
 
+For the Taskify GitHub agentic SDLC demonstration, see the [review, deployment, and operations runbook](docs/trusted-agentic-sdlc.md).
+
 ## Quick Start
 
 1. Copy the contents to your project root

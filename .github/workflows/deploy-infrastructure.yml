@@ -84,6 +84,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check deployment credentials are configured
+        env:
+          CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID_PERF }}
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID_PERF }}
+          SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID_PERF }}
+          DB_PASSWORD: ${{ secrets.PG_ADMIN_PASSWORD_PERF }}
+        run: |
+          missing=0
+          for name in CLIENT_ID TENANT_ID SUBSCRIPTION_ID DB_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Required deployment credential $name is not configured for this job."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       - name: Resolve deployment variables
         id: vars
         run: |
@@ -199,7 +215,6 @@ jobs:
           KV_NAME=$(echo "$OUTPUT" | jq -r '.keyVaultName.value')
           DB_SERVER=$(echo "$OUTPUT" | jq -r '.dbServerName.value')
           DB_FQDN=$(echo "$OUTPUT" | jq -r '.dbServerFqdn.value')
-          APPI_CONN=$(echo "$OUTPUT" | jq -r '.appInsightsConnectionString.value // "not-deployed"')
           ACR_SERVER=$(echo "$OUTPUT" | jq -r '.containerRegistryLoginServer.value // "not-deployed"')
 
           echo "api_url=${API_URL}"      >> "$GITHUB_OUTPUT"
@@ -207,7 +222,6 @@ jobs:
           echo "kv_name=${KV_NAME}"      >> "$GITHUB_OUTPUT"
           echo "db_server=${DB_SERVER}"  >> "$GITHUB_OUTPUT"
           echo "db_fqdn=${DB_FQDN}"      >> "$GITHUB_OUTPUT"
-          echo "appi_connection_string=${APPI_CONN}" >> "$GITHUB_OUTPUT"
           echo "acr_login_server=${ACR_SERVER}" >> "$GITHUB_OUTPUT"
 
       - name: Store PostgreSQL credentials in Key Vault
@@ -293,7 +307,6 @@ jobs:
           | Resource Group   | ${{ steps.vars.outputs.resource_group }} |
           | Key Vault        | ${{ steps.bicep_deploy.outputs.kv_name }} |
           | Database Server  | ${{ steps.bicep_deploy.outputs.db_server }} |
-          | App Insights     | ${{ steps.bicep_deploy.outputs.appi_connection_string }} |
           | ACR Server       | ${{ steps.bicep_deploy.outputs.acr_login_server }} |
           EOF
 

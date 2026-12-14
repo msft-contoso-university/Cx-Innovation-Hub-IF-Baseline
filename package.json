@@ -1,0 +1,7 @@
+{
+  "name": "taskify-local-verification",
+  "private": true,
+  "scripts": {
+    "local-verify": "node scripts/local-verify.mjs"
+  }
+}
