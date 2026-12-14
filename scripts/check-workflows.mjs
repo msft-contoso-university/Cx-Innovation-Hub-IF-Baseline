@@ -11,6 +11,11 @@ export function isKnownGeneratedQueueSchemaGap(finding) {
 }
 
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const shellcheck = spawnSync('shellcheck', ['--version'], { encoding: 'utf8' });
+  if (shellcheck.error || shellcheck.status !== 0) {
+    console.error(`FAIL: ShellCheck is required for workflow lint: ${shellcheck.error?.message ?? shellcheck.stderr}`);
+    process.exit(1);
+  }
   const result = spawnSync('actionlint', ['-format', '{{json .}}'], { encoding: 'utf8' });
   if (result.error || ![0, 1].includes(result.status)) {
     console.error(`FAIL: actionlint could not run: ${result.error?.message ?? result.stderr}`);

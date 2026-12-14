@@ -71,6 +71,14 @@ describe('local verification hooks', () => {
 });
 
 describe('workflow lint compatibility', () => {
+  it('fails when ShellCheck is unavailable instead of silently omitting shell analysis', () => {
+    const result = spawnSync(process.execPath, [join(root, 'scripts/check-workflows.mjs')], {
+      cwd: root, env: { ...process.env, PATH: tempDir() }, encoding: 'utf8',
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('ShellCheck is required');
+  });
+
   it('recognizes only the generated queue schema gap', () => {
     const gap = {
       filepath: '.github/workflows/example.lock.yml',
