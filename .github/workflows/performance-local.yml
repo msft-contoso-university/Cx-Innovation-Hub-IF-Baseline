@@ -52,7 +52,7 @@ jobs:
           FIRST=true
           COUNT=0
 
-          for FILE in ${SCENARIOS_DIR}/test_*.py; do
+          for FILE in "${SCENARIOS_DIR}"/test_*.py; do
             [ -f "$FILE" ] || continue
             COUNT=$((COUNT + 1))
 
@@ -162,12 +162,14 @@ jobs:
             exit 1
           fi
 
-          echo "## Performance Threshold Results — Combined" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Method | Endpoint | p95 (ms) | Threshold (ms) | Status |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|--------|----------|----------|----------------|--------|" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Performance Threshold Results — Combined"
+            echo ""
+            echo "| Method | Endpoint | p95 (ms) | Threshold (ms) | Status |"
+            echo "|--------|----------|----------|----------------|--------|"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          while IFS=',' read -r TYPE NAME REQ_COUNT FAIL_COUNT MEDIAN AVG MIN MAX AVG_SIZE RPS FAIL_PER_SEC P50 P66 P75 P80 P90 P95 P98 P99 P999 P9999 P100; do
+          while IFS=',' read -r TYPE NAME _ _ _ _ _ _ _ _ _ _ _ _ _ _ P95 _; do
             if echo "$NAME" | grep -qi "aggregated"; then continue; fi
 
             TYPE=$(echo "$TYPE" | tr -d '"')
@@ -193,9 +195,11 @@ jobs:
             echo "| ${TYPE} | ${NAME} | ${P95_VAL} | ${THRESHOLD} | ${STATUS} |" >> "$GITHUB_STEP_SUMMARY"
           done < <(tail -n +2 "$STATS_FILE")
 
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "### Error Rate" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "### Error Rate"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
 
           AGG_LINE=$(tail -n +2 "$STATS_FILE" | grep -i "aggregated" || true)
           if [ -n "$AGG_LINE" ]; then
@@ -214,12 +218,14 @@ jobs:
             fi
           fi
 
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "### Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Users**: ${{ inputs.combined_users || '50' }} (ramp rate: ${{ inputs.combined_ramp_rate || '10' }}/s)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Duration**: ${{ inputs.combined_duration || '2m' }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Total Requests**: ${TOTAL_REQS:-N/A}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Failed Requests**: ${TOTAL_FAILS:-N/A}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "### Summary"
+            echo "- **Users**: ${{ inputs.combined_users || '50' }} (ramp rate: ${{ inputs.combined_ramp_rate || '10' }}/s)"
+            echo "- **Duration**: ${{ inputs.combined_duration || '2m' }}"
+            echo "- **Total Requests**: ${TOTAL_REQS:-N/A}"
+            echo "- **Failed Requests**: ${TOTAL_FAILS:-N/A}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$FAILED" = "1" ]; then
             echo "::error::Performance thresholds exceeded — see summary for details"
@@ -317,12 +323,14 @@ jobs:
             exit 1
           fi
 
-          echo "## ${{ matrix.scenario.description }} — Threshold Results" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Method | Endpoint | p95 (ms) | Threshold (ms) | Status |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|--------|----------|----------|----------------|--------|" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## ${{ matrix.scenario.description }} — Threshold Results"
+            echo ""
+            echo "| Method | Endpoint | p95 (ms) | Threshold (ms) | Status |"
+            echo "|--------|----------|----------|----------------|--------|"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          while IFS=',' read -r TYPE NAME REQ_COUNT FAIL_COUNT MEDIAN AVG MIN MAX AVG_SIZE RPS FAIL_PER_SEC P50 P66 P75 P80 P90 P95 P98 P99 P999 P9999 P100; do
+          while IFS=',' read -r TYPE NAME _ _ _ _ _ _ _ _ _ _ _ _ _ _ P95 _; do
             if echo "$NAME" | grep -qi "aggregated"; then continue; fi
 
             TYPE=$(echo "$TYPE" | tr -d '"')
