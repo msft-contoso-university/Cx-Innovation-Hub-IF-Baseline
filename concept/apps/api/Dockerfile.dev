@@ -29,6 +29,8 @@ RUN npm install -g nodemon
 COPY package*.json ./
 RUN npm install
 
+USER node
+
 # Source code is bind-mounted from docker-compose.yml at /app/src
 # No COPY of source code here -- changes on host are reflected immediately.
 

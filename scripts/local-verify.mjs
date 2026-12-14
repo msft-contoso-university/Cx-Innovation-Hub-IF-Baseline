@@ -50,7 +50,7 @@ function fast() {
   for (const file of filesWithExtension('concept/apps/api/src', '.js')) {
     run(`JavaScript syntax ${file}`, process.execPath, ['--check', file]);
   }
-  for (const file of ['scripts/local-verify.mjs', 'scripts/check-arm-report.mjs', '.github/hooks/scripts/local-verify-hook.mjs']) {
+  for (const file of ['scripts/local-verify.mjs', 'scripts/check-arm-report.mjs', 'scripts/check-workflows.mjs', '.github/hooks/scripts/local-verify-hook.mjs']) {
     run(`JavaScript syntax ${file}`, process.execPath, ['--check', file]);
   }
   const gitArgs = [
@@ -72,7 +72,7 @@ function fast() {
   }
   for (const file of files) {
     if (existsSync(file) && lstatSync(file).isFile()) {
-      run(`Secret scan ${file}`, 'gitleaks', ['dir', '--redact', '--no-banner', '--exit-code', '1', resolve(file)]);
+      run(`Secret scan ${file}`, 'gitleaks', ['dir', '--config', join(root, '.gitleaks.toml'), '--redact', '--no-banner', '--exit-code', '1', resolve(file)]);
     }
   }
 }
@@ -82,14 +82,14 @@ function unit() {
 }
 
 function staticChecks() {
-  run('Workflow lint', 'actionlint', ['-color']);
+  run('Workflow lint', process.execPath, ['scripts/check-workflows.mjs']);
   if (existsSync('concept/infrastructure/terraform')) {
     run('Terraform formatting', 'terraform', ['fmt', '-check', '-recursive', 'concept/infrastructure/terraform']);
   }
   const semgrepEnv = { ...process.env, SEMGREP_SEND_METRICS: 'off' };
   delete semgrepEnv.SEMGREP_APP_TOKEN;
   run('Semgrep SAST', 'semgrep', ['scan', '--config', 'p/security-audit', '--metrics=off', '--error', '.'], { env: semgrepEnv });
-  run('Gitleaks working-tree secrets', 'gitleaks', ['dir', '--redact', '--no-banner', '--exit-code', '1', '.']);
+  run('Gitleaks working-tree secrets', 'gitleaks', ['dir', '--config', join(root, '.gitleaks.toml'), '--redact', '--no-banner', '--exit-code', '1', '.']);
   run('Trivy Dockerfile and supported IaC configuration', 'trivy', ['config', '--disable-telemetry', '--severity', 'HIGH,CRITICAL', '--exit-code', '1', '.']);
   const az = process.platform === 'win32' ? 'az.cmd' : 'az';
   const bicepRoot = 'concept/infrastructure/bicep';

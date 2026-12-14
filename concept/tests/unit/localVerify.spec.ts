@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resultFor, shouldCheck } from '../../../.github/hooks/scripts/local-verify-hook.mjs';
+import { isKnownGeneratedQueueSchemaGap } from '../../../scripts/check-workflows.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
 const temporary: string[] = [];
@@ -57,6 +58,7 @@ describe('local verification hooks', () => {
     mkdirSync(join(dir, 'concept/apps/api/src'), { recursive: true });
     copyFileSync(join(root, 'scripts/local-verify.mjs'), join(dir, 'scripts/local-verify.mjs'));
     copyFileSync(join(root, 'scripts/check-arm-report.mjs'), join(dir, 'scripts/check-arm-report.mjs'));
+    copyFileSync(join(root, 'scripts/check-workflows.mjs'), join(dir, 'scripts/check-workflows.mjs'));
     copyFileSync(join(root, '.github/hooks/scripts/local-verify-hook.mjs'), join(dir, '.github/hooks/scripts/local-verify-hook.mjs'));
     execFileSync('git', ['init', '-q', dir]);
     writeFileSync(join(dir, 'concept/apps/api/src/broken.js'), 'const = ;\n');
@@ -65,6 +67,21 @@ describe('local verification hooks', () => {
     });
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('JavaScript syntax');
+  });
+});
+
+describe('workflow lint compatibility', () => {
+  it('recognizes only the generated queue schema gap', () => {
+    const gap = {
+      filepath: '.github/workflows/example.lock.yml',
+      kind: 'syntax-check',
+      message: 'unexpected key "queue" for "concurrency" section. expected one of "cancel-in-progress", "group"',
+      snippet: '      queue: max\n      ^~~~~~',
+    };
+    expect(isKnownGeneratedQueueSchemaGap(gap)).toBe(true);
+    expect(isKnownGeneratedQueueSchemaGap({ ...gap, filepath: '.github/workflows/example.yml' })).toBe(false);
+    expect(isKnownGeneratedQueueSchemaGap({ ...gap, snippet: 'queue: invalid\n^~~~~~' })).toBe(false);
+    expect(isKnownGeneratedQueueSchemaGap({ ...gap, kind: 'shellcheck' })).toBe(false);
   });
 });
 

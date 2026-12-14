@@ -97,7 +97,7 @@ module containerAppWeb 'modules/container-app.bicep' = {
     registryServer: registryLoginServer
     imageName: 'taskify-web'
     imageTag: 'latest'
-    targetPort: 80
+    targetPort: 8080
     externalIngress: true
     minReplicas: 0
     maxReplicas: 1
