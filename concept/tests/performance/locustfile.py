@@ -10,6 +10,8 @@ Scenarios loaded:
   - CommentActivityUser (weight 2) — read and post task comments
   - HealthCheckUser     (weight 1) — lightweight health probe
   - UserDirectoryUser   (weight 3) — browse user directory and view profiles
+  - MutationWorkflowUser (weight 2) — create and clean up project/task resources
+  - CommentMutationUser (weight 2) — create, update, and delete comments
 """
 
 import os
@@ -20,6 +22,8 @@ from scenarios import (  # noqa: F401  — Locust discovers these at import time
     CommentActivityUser,
     HealthCheckUser,
     UserDirectoryUser,
+    MutationWorkflowUser,
+    CommentMutationUser,
 )
 
 BASE_URL = os.environ.get("TASKIFY_BASE_URL", "http://localhost:3000")
