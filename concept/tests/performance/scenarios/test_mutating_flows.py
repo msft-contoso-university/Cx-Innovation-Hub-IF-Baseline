@@ -85,6 +85,10 @@ class MutatingApiFlowsUser(TaskifyBaseUser):
         ) as resp:
             if resp.status_code != 200:
                 resp.failure(f"update task: status {resp.status_code}")
+            elif resp.elapsed.total_seconds() * 1000 > 1000:
+                resp.failure(
+                    f"update task: response time {resp.elapsed.total_seconds()*1000:.0f}ms > 1000ms"
+                )
 
         with self.client.patch(
             f"/api/tasks/{task_id}/assign",
@@ -94,6 +98,10 @@ class MutatingApiFlowsUser(TaskifyBaseUser):
         ) as resp:
             if resp.status_code != 200:
                 resp.failure(f"assign task: status {resp.status_code}")
+            elif resp.elapsed.total_seconds() * 1000 > 1000:
+                resp.failure(
+                    f"assign task: response time {resp.elapsed.total_seconds()*1000:.0f}ms > 1000ms"
+                )
 
         with self.client.post(
             f"/api/tasks/{task_id}/comments",
@@ -105,6 +113,10 @@ class MutatingApiFlowsUser(TaskifyBaseUser):
             if resp.status_code != 201:
                 resp.failure(f"create comment: status {resp.status_code}")
             else:
+                if resp.elapsed.total_seconds() * 1000 > 1000:
+                    resp.failure(
+                        f"create comment: response time {resp.elapsed.total_seconds()*1000:.0f}ms > 1000ms"
+                    )
                 comment_id = resp.json().get("id")
 
         if comment_id:
@@ -117,6 +129,10 @@ class MutatingApiFlowsUser(TaskifyBaseUser):
             ) as resp:
                 if resp.status_code != 200:
                     resp.failure(f"update comment: status {resp.status_code}")
+                elif resp.elapsed.total_seconds() * 1000 > 1000:
+                    resp.failure(
+                        f"update comment: response time {resp.elapsed.total_seconds()*1000:.0f}ms > 1000ms"
+                    )
 
             with self.client.delete(
                 f"/api/comments/{comment_id}",
@@ -126,6 +142,10 @@ class MutatingApiFlowsUser(TaskifyBaseUser):
             ) as resp:
                 if resp.status_code != 200:
                     resp.failure(f"delete comment: status {resp.status_code}")
+                elif resp.elapsed.total_seconds() * 1000 > 1000:
+                    resp.failure(
+                        f"delete comment: response time {resp.elapsed.total_seconds()*1000:.0f}ms > 1000ms"
+                    )
 
         with self.client.delete(
             f"/api/tasks/{task_id}",
@@ -134,6 +154,10 @@ class MutatingApiFlowsUser(TaskifyBaseUser):
         ) as resp:
             if resp.status_code != 200:
                 resp.failure(f"delete task: status {resp.status_code}")
+            elif resp.elapsed.total_seconds() * 1000 > 1000:
+                resp.failure(
+                    f"delete task: response time {resp.elapsed.total_seconds()*1000:.0f}ms > 1000ms"
+                )
 
         self._delete_project(project_id)
 
@@ -145,3 +169,7 @@ class MutatingApiFlowsUser(TaskifyBaseUser):
         ) as resp:
             if resp.status_code != 200:
                 resp.failure(f"delete project: status {resp.status_code}")
+            elif resp.elapsed.total_seconds() * 1000 > 1000:
+                resp.failure(
+                    f"delete project: response time {resp.elapsed.total_seconds()*1000:.0f}ms > 1000ms"
+                )
